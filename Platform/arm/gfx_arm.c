@@ -161,7 +161,7 @@ void gfx_wrote(const void *addr, u32 size)
     for (i = 0; i < sTexN; i++) if (sTex[i].addr < hi && sTex[i].end > lo) sTex[i].stale = 1;
 }
 void gfx_texture_cache_invalidate(void *addr) { gfx_wrote(addr, 1); }
-void gfx_pvr_request_cache_flush(void) {}        /* (there is room for them) */
+void gfx_pvr_request_cache_flush(void) { gfx_wrote((void *)0x10000000, 0xEFFFFFFF); }       /* (the menus begin their pictures' memory anew) */
 
 /* a course is loaded over the last one: all of them are out of date */
 void nuke_everything(void)
@@ -701,6 +701,7 @@ static void view_place(Place *p, int mode, int persp)
     if (persp && mode == WIDE) p->ax *= sScale * SCREEN_W320 / sW;          /* (no wider than they are: more of the world to the left and the right) */
     p->bx = sVpTx * q.ax + q.bx;
     p->ay = -sVpSy * q.ay;
+    if (!persp && sBackdrop) { p->ax *= 1.03f; p->ay *= 1.03f; }            /* (the sky ends where the N64's picture did, a little inside) */
     p->by = sVpTy * q.ay + q.by;
 }
 
@@ -711,13 +712,23 @@ static float fmin2(float a, float b) { return a < b ? a : b; }
 static int scissor(int mode, int flat, int16_t *out)
 {
     float xs, xo, ys;
-    const float x0 = flat ? sScis[0] : fmax2(sScis[0], sVpClip[0]), y0 = flat ? sScis[1] : fmax2(sScis[1], sVpClip[1]);
-    const float x1 = flat ? sScis[2] : fmin2(sScis[2], sVpClip[2]), y1 = flat ? sScis[3] : fmin2(sScis[3], sVpClip[3]);
+    float x0 = flat ? sScis[0] : fmax2(sScis[0], sVpClip[0]), y0 = flat ? sScis[1] : fmax2(sScis[1], sVpClip[1]);
+    float x1 = flat ? sScis[2] : fmin2(sScis[2], sVpClip[2]), y1 = flat ? sScis[3] : fmin2(sScis[3], sVpClip[3]);
     int l, t, r, b;
 
     screen_map(mode, &xs, &xo, &ys);
+    /* (the N64 leaves out a pixel or two at the edges, which televisions hid) */
+    if (x0 <= 3.0f) x0 = 0.0f;
+    if (y0 <= 2.0f) y0 = 0.0f;
+    if (x1 >= SCREEN_W320 - 3.0f) x1 = SCREEN_W320;
+    if (y1 >= SCREEN_H240 - 2.0f) y1 = SCREEN_H240;
     l = (int)floorf(x0 * xs + xo + 0.5f); r = (int)floorf(x1 * xs + xo + 0.5f);
     t = (int)floorf(y0 * ys + 0.5f); b = (int)floorf(y1 * ys + 0.5f);
+    if (mode == BOX && sWide && sWorld)         /* what comes in from the sides does so from the screen's */
+    {
+        if (x0 <= 0.0f) l = 0;
+        if (x1 >= SCREEN_W320) r = sW;
+    }
     if (l < 0) l = 0;
     if (t < 0) t = 0;
     if (r > sW) r = sW;
@@ -811,6 +822,8 @@ static void placed(GpuMat *w)
     sPh.order = 1;
 }
 
+static float sSpan[4];                  /* a rectangle's texture coordinates, in texels: s from, to, t from, to */
+
 /* the material for the state as it is, and the rest of sM. `flat`: a rectangle (no depth, no fog) */
 static void material(int mode, int persp, int flat, int tile)
 {
@@ -848,8 +861,12 @@ static void material(int mode, int persp, int flat, int tile)
     w.write = zb && (ml & Z_UPD);
     w.decal = w.test && (ml & ZMODE_DEC) == ZMODE_DEC;
     blend = (ml & FORCE_BL) && (ml >> (bs + 4) & 3) == G_BL_CLR_MEM && (ml >> bs & 3) == G_BL_1MA;
-    if (flat && cycle == G_CYC_COPY) { blend = 0; ref = 128; }                  /* a copy leaves out the clear texels */
-    if (ml & CVG_X_ALPHA && !blend) ref = 128;
+    if (flat && cycle == G_CYC_COPY)            /* a copy: as it is, or without its clear texels */
+    {
+        blend = 0;
+        if ((ml & 3 << G_MDSFT_ALPHACOMPARE) == G_AC_THRESHOLD) ref = 128;
+    }
+    else if (ml & CVG_X_ALPHA && !blend) ref = 128;
     else if ((ml & 3 << G_MDSFT_ALPHACOMPARE) == G_AC_THRESHOLD && !ref) ref = sBlendCol >> 24;
     w.fog = !flat && (ml >> 30) == G_BL_CLR_FOG;
     sM.fog = !w.fog ? 0 : (ml >> 26 & 3) == G_BL_A_FOG ? 3 : sGeo & G_FOG ? 1 : 2;
@@ -863,6 +880,13 @@ static void material(int mode, int persp, int flat, int tile)
         w.filter = (sModeH & (3 << G_MDSFT_TEXTFILT)) != G_TF_POINT && cycle != G_CYC_COPY;
         w.wu = l0.wu;
         w.wv = l0.wv;
+        if (flat)                       /* a rectangle that stays inside its texture: nothing of the other side shows at its edges */
+        {
+            const float a = sSpan[0] * t0->iu + l0.u0, b = sSpan[1] * t0->iu + l0.u0, c0 = sSpan[2] * t0->iv + l0.v0, d = sSpan[3] * t0->iv + l0.v0;
+
+            if (fmin2(a, b) > -0.01f && fmax2(a, b) < 1.01f) w.wu = 2;
+            if (fmin2(c0, d) > -0.01f && fmax2(c0, d) < 1.01f) w.wv = 2;
+        }
         if (t1)
         {
             w.tex2 = t1->gpu;
@@ -983,6 +1007,7 @@ static void matrix(uint32_t w0, uint32_t w1)
         {
             memcpy(sProj, m, sizeof(m));
             sPerspNow = vgetq_lane_f32(m[3], 3) < 0.5f;
+            if (!sPerspNow && vgetq_lane_f32(m[3], 2) < -0.5f && !sBackdrop) { sBackdrop = 1; sDirty = 1; }  /* a depth of 0 to 5: the sky's (render_skybox) */
         }
         else mtx_mul(sProj, m, sProj);
         return;
@@ -1077,6 +1102,7 @@ static void light_up(const Vtx *v, int at, int n)
     }
 }
 
+static float32x4_t sSeenWide, sSeenBox; /* how much of a direction the view shows: 1 / its half, in the N64's view's halves */
 static uint32_t sVtxGen[VERTS];         /* the material a slot was written out for (tri); none after a load */
 
 static void vertices(uint32_t w0, uint32_t w1)
@@ -1088,11 +1114,12 @@ static void vertices(uint32_t w0, uint32_t w1)
     const uint32x4_t lo = vld1q_u32(bitsLo), hi = vld1q_u32(bitsHi);
     const int32x2_t scale = { (int32_t)(sTexScale >> 16), (int32_t)(sTexScale & 0xFFFF) };
     const int whole = sTexScale == 0xFFFFFFFFu;
-    float32x4_t m0, m1, m2, m3;
+    float32x4_t m0, m1, m2, m3, seen;
 
     if (!THERE(from) || at >= VERTS) return;
     if (at + n > VERTS) n = VERTS - at;
     if (sBothDirty) { mtx_mul(sBoth, sModel[sDepth], sProj); sBothDirty = 0; }
+    seen = sWide && sPerspNow ? sSeenWide : sSeenBox;
     m0 = sBoth[0]; m1 = sBoth[1]; m2 = sBoth[2]; m3 = sBoth[3];
     for (i = 0; i < n; i++)
     {
@@ -1100,7 +1127,8 @@ static void vertices(uint32_t w0, uint32_t w1)
         const float32x4_t f = vcvtq_f32_s32(vmovl_s16(p));
         const float32x4_t c = vmlaq_lane_f32(vmlaq_lane_f32(vmlaq_lane_f32(m3, m0, vget_low_f32(f), 0), m1, vget_low_f32(f), 1), m2, vget_high_f32(f), 0);
         const float32x4_t w = vdupq_lane_f32(vget_high_f32(c), 1);
-        const uint32x4_t o = vorrq_u32(vandq_u32(vcgtq_f32(c, w), lo), vandq_u32(vcltq_f32(c, vnegq_f32(w)), hi));
+        const float32x4_t e = vmulq_f32(c, seen);
+        const uint32x4_t o = vorrq_u32(vandq_u32(vcgtq_f32(e, w), lo), vandq_u32(vcltq_f32(e, vnegq_f32(w)), hi));
         const uint32x2_t o2 = vorr_u32(vget_low_u32(o), vget_high_u32(o));
 
         sClip[at + i] = c;
@@ -1302,7 +1330,7 @@ static void tri(unsigned a, unsigned b, unsigned c)
         view_place(&sAt, mode, sPerspNow);
         at_set();
     }
-    if (sPerspNow) sBackdrop = 0;
+    if (sPerspNow && sBackdrop) sBackdrop = 0;
     if (sM.m == NULL) return;
     for (k = 0; k < 3; k++)
     {
@@ -1380,11 +1408,12 @@ static void quad(float x0, float y0, float x1, float y1, float u0, float v0, flo
             return;
         }
     }
+    sSpan[0] = u0; sSpan[1] = u1; sSpan[2] = v0; sSpan[3] = v1;
     material(mode, 0, 1, tile < 0 ? 0 : tile);
     sDirty = 1;                         /* (triangles make their own again) */
     if (sM.m == NULL) return;
     if (tile < 0 && fill) { col = sFillCol | 0xFF000000u; ofs = 0; }
-    else shade(0xFFFFFFFFu, &col, &ofs);
+    else shade(tile < 0 ? sFillCol | 0xFF000000u : 0xFFFFFFFFu, &col, &ofs);        /* (a rectangle has no vertices' colour) */
     if (sM.m->list == GPU_BLENDED && col >> 24 == 0) return;                                /* nothing of it is seen */
     if (sF->ni + 6 > GPU_MAX_IDX || sF->nv + 4 > GPU_MAX_VERTS || (r = run_get(needs_of(col, ofs))) == NULL) { gGfxDropped++; return; }
     pixel_place(&sAt, mode);
@@ -1676,8 +1705,8 @@ void gfx_run(Gfx *list)
     sCimg = 1;
     sZimg = 0;
     sWide = sScreenWide && sWideOn;
-    sWorld = gGamestate == 4;           /* RACING */
-    sBackdrop = sWorld;
+    sWorld = gGamestate >= 4;           /* a race, the award ceremony, the credits (include/defines.h) */
+    sBackdrop = 0;
     memcpy(sScis, whole, sizeof(whole));
     memcpy(sVpClip, whole, sizeof(whole));
     sBig.asked = 0;
@@ -1704,4 +1733,10 @@ void gfx_init(void)
     sScale = sScreenWide ? (float)sH / SCREEN_H240 : (float)sW / SCREEN_W320;
     sLeft = (sW - SCREEN_W320 * sScale) * 0.5f;
     sWideOn = arm_cfg_int("widescreen", 1);
+    {
+        const float box[4] = { 0.97f, 0.97f, 1.0f, 1.0f }, wide[4] = { 0.97f * sScale * SCREEN_W320 / sW, 0.97f, 1.0f, 1.0f };
+
+        sSeenBox = vld1q_f32(box);
+        sSeenWide = vld1q_f32(wide);
+    }
 }

@@ -2108,8 +2108,20 @@ void race_logic_loop(void) {
             // the fullscreen RANKING screen while gamestate is still RACING — that pseudo-1P
             // must stay capped, or its flashing text (per-frame counters) runs at whatever
             // rate frames arrive (HW 2026-08-19). gPlayerCountSelection1 survives the switch.
+#if defined(TARGET_ARM)
+            {
+                static s8 sixty = -1; /* mk64.ini fps60: a picture for every video field where one plays, a step of the game in each */
+                if (sixty < 0) {
+                    extern int arm_cfg_int(const char *key, int def);
+                    sixty = arm_cfg_int("fps60", 1) != 0;
+                }
+                force_30fps = !(sixty && gPlayerCountSelection1 == 1);
+                gTickSpeed = (sNumVBlanks < 1) ? (force_30fps ? 2 : 1) : ((sNumVBlanks > 4) ? 4 : sNumVBlanks);
+            }
+#else
             force_30fps = 1;//(gPlayerCountSelection1 == 1) ? 0 : 1;
             gTickSpeed = 2;//sNumVBlanks;
+#endif
 
             // 60fps 30Hz gate (gRun30hz, see game_loop_one_iteration): ghost replay is a
             // frame-count-addressed input stream (2x at 60fps would desync).

@@ -2803,7 +2803,14 @@ Gfx* func_80095E10(Gfx* displayListHead, s8 arg1, s32 arg2, s32 arg3, s32 arg4, 
             if (must_inval_bg) {
 //                printf("%d\n", must_inval_bg);
                 must_inval_bg = 0;
+#if defined(TARGET_ARM)
+                {
+                    extern void gfx_wrote(const void* addr, unsigned int size); /* Platform/arm/gfx_arm.c */
+                    gfx_wrote(argA, SCREEN_WIDTH * SCREEN_HEIGHT * 2); /* (it is drawn in strips) */
+                }
+#else
                 gfx_texture_cache_invalidate(argA);
+#endif
 //                printf("\t%d\n", must_inval_bg);
             }
 
@@ -3204,6 +3211,7 @@ Gfx* func_80097E58(Gfx* displayListHead, s8 fmt, UNUSED u32 arg2, u32 arg3, UNUS
     lrs = arg9 / 2;
     spDC = arg9 - lrs;
 
+#if !defined(TARGET_ARM) /* (this port draws them in the N64's own way, below) */
     if (stupid_fucking_faces_hack) {
         gSPSignaling(displayListHead++);
 
@@ -3215,6 +3223,7 @@ Gfx* func_80097E58(Gfx* displayListHead, s8 fmt, UNUSED u32 arg2, u32 arg3, UNUS
         gSPSignaling(displayListHead++);
         return displayListHead;
     }
+#endif
 
     for (ult = arg3; ult < arg5; ult += 32) {
         temp = 0;
