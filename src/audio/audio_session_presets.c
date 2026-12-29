@@ -14,6 +14,11 @@ struct ReverbSettingsEU sReverbSettings[] = {
  * whole soundtrack and every instrument bank resident, so the persistent-full
  * soundAlloc failure -> temporary ping-pong fallback path never triggers. */
 struct AudioSessionSettingsEU gAudioSessionPresets[] = {
+#if defined(TARGET_ARM)
+    /* (this port stays with the first one; 28 notes are the most any of them has) */
+    { 0x000068b0, 0x01, 0x1c, 0x01, 0x00, &sReverbSettings[0], 0x7fff, 0x0000, 0x00028000, 0x00018000, 0x00000000,
+      0x00010000, 0x00008000, 0x00000000 },
+#endif
     { 0x000068b0, 0x01, 0x18, 0x01, 0x00, &sReverbSettings[0], 0x7fff, 0x0000, 0x00028000, 0x00018000, 0x00000000,
       0x00010000, 0x00008000, 0x00000000 },
 

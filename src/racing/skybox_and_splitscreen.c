@@ -1536,6 +1536,14 @@ void copy_framebuffer(s32 arg0, s32 arg1, s32 width, s32 height, u16* source, u1
         }
     }
 }
+#if defined(TARGET_ARM)
+/* the big screen's textures: the graphics chip draws them itself (Platform/arm/gfx_arm.c) */
+void copy_framebuffer2(s32 xofs, s32 yofs, UNUSED s32 width, UNUSED s32 height, UNUSED u16* source, u16* target) {
+    extern void gfx_live_block(void *target, int x, int y, int x0, int y0);
+
+    gfx_live_block(target, xofs, yofs, D_800DC5DC, D_800DC5E0);
+}
+#else
 #include <kos.h>
 static inline uint16_t rgb565_to_rgba5551(uint16_t rgb565) {
     // Extract components from RGB565
@@ -1580,6 +1588,7 @@ void copy_framebuffer2(s32 xofs, s32 yofs, s32 width, s32 height, UNUSED u16* so
         }
     }
 }
+#endif
 
 extern void gfx_texture_cache_invalidate(void *addr);
 

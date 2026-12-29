@@ -231,6 +231,10 @@ void* dma_sample_data(uintptr_t devAddr, u32 size, s32 arg2, u8* dmaIndexRef) {
     u32 dmaIndex = 0;
     ssize_t bufferPos = 0;
 
+#if defined(TARGET_ARM)
+    return (void*) devAddr; /* the samples are all in memory */
+#endif
+
     if (arg2 != 0 || *dmaIndexRef >= sSampleDmaListSize1) {
         for (i = sSampleDmaListSize1; i < gSampleDmaNumListItems; i++) {
             dma = &sSampleDmas[i];
@@ -926,7 +930,7 @@ void audio_init(void) {
     gAudioResetStatus = 1;
 #endif
 
-#if defined(__DREAMCAST__) || defined(TARGET_XBOX)
+#if (defined(__DREAMCAST__) || defined(TARGET_XBOX)) && !defined(TARGET_ARM)
     /* Audio data (gAlTbl/gCtlEntries) is now resident; init the hardware voice
        driver explicitly (AICA channels on DC, DirectSound voices on Xbox). */
     {

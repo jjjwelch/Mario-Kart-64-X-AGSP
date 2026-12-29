@@ -62,6 +62,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+#if defined(TARGET_ARM)
+#include "mk_host.h"
+#ifndef __used
+#define __used __attribute__((used))
+#endif
+#endif
+
 char *fnpre;
 const void *__kos_romdisk;
 
@@ -204,8 +211,12 @@ f32 gVBlankTimer = 0.0f;
 f32 gCourseTimer = 0.0f;
 int inited = 0;
 
+#if !defined(TARGET_ARM)
 #include "gfx/gfx_pc.h"
-#if defined(TARGET_XBOX)
+#endif
+#if defined(TARGET_ARM)
+/* Platform/arm/gfx_arm.c */
+#elif defined(TARGET_XBOX)
 // The Xbox backends live in Platform/xbox; gfx_dc.h is the Dreamcast one.
 extern struct GfxWindowManagerAPI gfx_xbox;
 extern struct GfxRenderingAPI gfx_nv2a_api;
@@ -215,8 +226,8 @@ extern struct GfxRenderingAPI gfx_nv2a_api;
 
 int ever_loaded_save_yet = 0;
 
-extern struct GfxWindowManagerAPI gfx_glx;
-#if defined(TARGET_XBOX)
+#if defined(TARGET_ARM)
+#elif defined(TARGET_XBOX)
 static struct GfxWindowManagerAPI *wm_api = &gfx_xbox;
 static struct GfxRenderingAPI *rendering_api = &gfx_nv2a_api;
 #else
@@ -257,7 +268,9 @@ void game_loop_one_iteration(void) {
         }
     }
 
+#if !defined(TARGET_ARM)
     gfx_start_frame();
+#endif
 
     func_800CB2C4();
 
@@ -312,7 +325,21 @@ void game_loop_one_iteration(void) {
 
     display_and_vsync();
 
+#if defined(TARGET_ARM)
+    /* the sound, the saves and the pads' Home button; then until the N64's video fields for this picture have gone by */
+    {
+        extern int force_30fps;
+        extern void vblfunc(uint32_t c, void *d);
+        int fields;
+
+        arm_frame_done();
+        for (fields = arm_pace(force_30fps ? 2 : 1); fields > 0; fields--) {
+            vblfunc(0, NULL);
+        }
+    }
+#else
     gfx_end_frame();
+#endif
 }
 
 static void send_display_list(struct SPTask *spTask) {
@@ -348,12 +375,14 @@ u8 *_sequencesSegmentRomStart;
 //extern void init_all_sounds(void);
 void _AudioInit(void);
 
+#if !defined(TARGET_ARM)
 __used void __stack_chk_fail(void) {
     unsigned int pr = (unsigned int)arch_get_ret_addr();
     printf("Stack smashed at PR=0x%08x\n", pr);
     printf("Successfully detected stack corruption!\n");
     exit(EXIT_SUCCESS);
 }
+#endif
 #if 0
 /* Callback function used to handle a breakpoint request. */
 static bool on_break(const ubc_breakpoint_t *bp,
@@ -375,6 +404,7 @@ static bool on_break(const ubc_breakpoint_t *bp,
 }
     #endif
 
+#if !defined(TARGET_ARM) /* (mk_audio_start, Platform/arm/mk_audio.c) */
 void setup_audio_data(void) {
     char texfn[256];
     u8 *AUDIOBANKS_BUF = memalign(32,79936);
@@ -597,6 +627,7 @@ void setup_audio_data(void) {
     sound_init();
     vid_border_color(0, 0, 0);
 }
+#endif
 
 #include "dcprofiler.h"
 
@@ -615,6 +646,7 @@ const uint32_t rainbow[] = {
     0x801F801F  // Violet  (148,   0, 211)
 };
 
+#if !defined(TARGET_ARM)
 void rainbow_print(int x, int y, char *text) {
     int ci = 0;
     void *ptr = (void*)((uintptr_t)vram_s + ((y*640*2) + (x*2)));
@@ -644,7 +676,22 @@ void rainbow_print(int x, int y, char *text) {
 }
 
 
-#if defined(TARGET_XBOX)
+#endif
+
+#if defined(TARGET_ARM)
+/* from main() in Platform/arm/arm_sys.c: the window is open, LOADING is on the screen, the pads and the sound device are there */
+void mk64_run(void) {
+    must_inval_bg = 0;
+    stupid_fucking_faces_hack = 0;
+    wasSoftReset = (s16) 0;
+    gPhysicalFramebuffers[0] = fb[0];
+    gPhysicalFramebuffers[1] = fb[1];
+    gPhysicalFramebuffers[2] = fb[2];
+    fnpre = ".";
+    mk_audio_start();
+    thread5_game_loop(NULL);
+}
+#elif defined(TARGET_XBOX)
 // RXDK's startup (XapiTitleStartup) calls `void __cdecl main(void)`. The
 // decomp's entry is the hosted int main(argc, argv) form, which that startup
 // does not call correctly -- the title boots to a black screen. Rename the
@@ -663,6 +710,7 @@ static int mk64_main(UNUSED int argc, UNUSED char **argv) {
 #else
 int main(UNUSED int argc, UNUSED char **argv) {
 #endif
+#if !defined(TARGET_ARM)
     thd_set_hz(300);
 
     must_inval_bg = 0;
@@ -723,6 +771,7 @@ int main(UNUSED int argc, UNUSED char **argv) {
 
     return 0;
 }
+#endif
 
 void setup_mesg_queues(void) {
     return;
@@ -784,6 +833,23 @@ void create_gfx_task_structure(void) {
 int held;
 int sd_x,sd_y;
 
+#if defined(TARGET_ARM)
+void init_controllers(void) {
+    MkPad pad;
+    s32 i;
+
+    gControllerBits = 1; /* (the console's own pad is always there) */
+    gKeyboardBit = 0;
+    for (i = 1; i < 4; i++) {
+        arm_pad_read(i, &pad);
+        if (pad.connected) {
+            gControllerBits |= 1 << i;
+        }
+    }
+    sIsController1Unplugged = 0;
+    sd_x = sd_y = held = 0;
+}
+#else
 void init_controllers(void) {
     gControllerBits = 0;
     gKeyboardBit = 0;
@@ -815,6 +881,7 @@ void init_controllers(void) {
     // jnmartin84 - my new vars
     sd_x = sd_y = held = 0;
 }
+#endif
 
 #if 1
 //extern int player_index;
@@ -904,6 +971,7 @@ extern void __osPfsCloseAllFiles(void);
 u16 ucheld;
 u16 stick;
 
+#if !defined(TARGET_ARM)
 void update_keyboard(s32 index) {
 	struct Controller* controller = &gControllers[index];
     maple_device_t *kbd;
@@ -984,6 +1052,7 @@ void update_keyboard(s32 index) {
     controller->stickDepressed = controller->stickDirection & (stick ^ controller->stickDirection);
     controller->stickDirection = stick;
 }
+#endif
 #if 0
 void update_controller(s32 index) {
 	struct Controller* controller = &gControllers[index];
@@ -1078,6 +1147,44 @@ void update_controller(s32 index) {
     controller->stickDirection = stick;
 }
 #endif
+#if defined(TARGET_ARM)
+void update_controller(s32 index) {
+    struct Controller* controller = &gControllers[index];
+    MkPad pad;
+
+    if (index > 3) {
+        return;
+    }
+    arm_pad_read(index, &pad);
+    /* a pad that was plugged in since is there from now on */
+    if (pad.connected) {
+        gControllerBits |= 1 << index;
+    }
+    controller->rawStickX = pad.x;
+    controller->rawStickY = pad.y;
+    ucheld = pad.buttons;
+    controller->buttonPressed = ucheld & (ucheld ^ controller->button);
+    controller->buttonDepressed = controller->button & (ucheld ^ controller->button);
+    controller->button = ucheld;
+
+    stick = 0;
+    if (controller->rawStickX < -50) {
+        stick |= L_JPAD;
+    }
+    if (controller->rawStickX > 50) {
+        stick |= R_JPAD;
+    }
+    if (controller->rawStickY < -50) {
+        stick |= D_JPAD;
+    }
+    if (controller->rawStickY > 50) {
+        stick |= U_JPAD;
+    }
+    controller->stickPressed = stick & (stick ^ controller->stickDirection);
+    controller->stickDepressed = controller->stickDirection & (stick ^ controller->stickDirection);
+    controller->stickDirection = stick;
+}
+#else
 #include <arch/arch.h>
 extern void AicaSynth_Shutdown(void);
 
@@ -1177,6 +1284,7 @@ void update_controller(s32 index) {
     controller->stickDepressed = controller->stickDirection & (stick ^ controller->stickDirection);
     controller->stickDirection = stick;
 }
+#endif
 
 
 void read_controllers(void) {
@@ -2640,7 +2748,9 @@ void thread5_game_loop(UNUSED void* arg) {
     setup_mesg_queues();
     setup_game_memory();
 
+#if !defined(TARGET_ARM)
     gfx_init(wm_api, rendering_api, "Mario Kart 64", false);
+#endif
 
     osCreateMesgQueue(&gGfxVblankQueue, gGfxMesgBuf, 1);
     osCreateMesgQueue(&gGameVblankQueue, &gGameMesgBuf, 1);
@@ -2664,6 +2774,12 @@ void thread5_game_loop(UNUSED void* arg) {
     read_controllers();
     func_800C5CB8();
 	inited = 1;
+#if defined(TARGET_ARM)
+    while (true) {
+        game_loop_one_iteration();
+    }
+#endif
+#if !defined(TARGET_ARM)
     vblank_handler_add(&vblfunc, NULL);
     create_thread(NULL, 5, &SPINNING_THREAD, NULL, NULL, 12);
 #define MEMTEST
@@ -2696,8 +2812,10 @@ run_game_loop:
         game_loop_one_iteration();
 		thd_pass();
     }
+#endif
 }
 
+#if !defined(TARGET_ARM)
 void _AudioInit(void) {
     if (audio_api == NULL) {
         audio_api = &audio_dc;
@@ -2723,3 +2841,4 @@ void SPINNING_THREAD(UNUSED void *arg) {
         create_next_audio_buffer(audio_buffer, SAMPLES_HIGH);
     }
 }
+#endif

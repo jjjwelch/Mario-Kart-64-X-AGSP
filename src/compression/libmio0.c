@@ -56,7 +56,14 @@ int mio0decode(const unsigned char *in, unsigned char *out)
 #else
    mio0_decode_header(in, &head);
 #endif
+#if defined(TARGET_ARM)
+   {
+      extern void gfx_wrote(const void *addr, unsigned int size); /* Platform/arm/gfx_arm.c */
+      gfx_wrote(out, head.dest_size);
+   }
+#else
    gfx_texture_cache_invalidate(out);
+#endif
 
    // decode data
    while (bytes_written < head.dest_size) {

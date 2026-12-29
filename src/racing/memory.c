@@ -135,6 +135,14 @@ __attribute__((noinline)) void stacktrace() {
 void* segmented_to_virtual(const void* addr) {
     uintptr_t uip_addr = (uintptr_t) addr;
 
+#if defined(TARGET_ARM)
+    /* the program and everything it allocates lie above 0x20000000 (tools/arm/build.py), the segments below 0x10000000 */
+    if (uip_addr >= 0x10000000) {
+        return (void*) uip_addr;
+    }
+    return (void*) (gSegmentTable[uip_addr >> 24] + (uip_addr & 0x00FFFFFF));
+#endif
+
     /*
         going from player select to map select hits this for some stuff
         0x2000 range

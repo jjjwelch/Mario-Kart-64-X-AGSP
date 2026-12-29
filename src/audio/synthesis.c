@@ -172,11 +172,48 @@ Acmd* synthesis_execute(Acmd* acmd, s32* writtenCmds, s16* aiBuf, s32 bufLen) {
         synthesis_load_note_subs_eu(gAudioBufferParameters.updatesPerFrame - i);
     }
 
+#if defined(TARGET_ARM)
+    /* the N64's own: each update's notes are mixed in turn, 160 samples or so at a time */
+    cmd = NULL;
+    aiBufPtr = (u32*) aiBuf;
+    for (i = gAudioBufferParameters.updatesPerFrame; i > 0; i--) {
+        if (i == 1) {
+            chunkLen = bufLen;
+        } else {
+            if (bufLen / i >= gAudioBufferParameters.samplesPerUpdateMax) {
+                chunkLen = gAudioBufferParameters.samplesPerUpdateMax;
+            } else if (bufLen / i <= gAudioBufferParameters.samplesPerUpdateMin) {
+                chunkLen = gAudioBufferParameters.samplesPerUpdateMin;
+            } else {
+                chunkLen = gAudioBufferParameters.samplesPerUpdate;
+            }
+        }
+        for (j = 0; j < gNumSynthesisReverbs; j++) {
+            if (gSynthesisReverbs[j].useReverb != 0) {
+                prepare_reverb_ring_buffer(chunkLen, gAudioBufferParameters.updatesPerFrame - i, j);
+            }
+        }
+        cmd = synthesis_do_one_audio_update((s16*) aiBufPtr, chunkLen, cmd, gAudioBufferParameters.updatesPerFrame - i);
+        bufLen -= chunkLen;
+        aiBufPtr += chunkLen;
+    }
+
+    for (j = 0; j < gNumSynthesisReverbs; j++) {
+        if (gSynthesisReverbs[j].framesLeftToIgnore != 0) {
+            gSynthesisReverbs[j].framesLeftToIgnore--;
+        }
+        gSynthesisReverbs[j].curFrame ^= 1;
+    }
+    *writtenCmds = 0;
+    return acmd;
+#endif
     /* AICA hardware mixing: drive the AICA voices from the finalized NoteSubEu
        set instead of the software DSP render loop. No command list / output
        buffer is produced. */
     (void)aiBuf; (void)bufLen; (void)aiBufPtr; (void)chunkLen; (void)j;
+#if !defined(TARGET_ARM)
     AicaSynth_Update();
+#endif
 
     *writtenCmds = 0;
     return acmd;
@@ -196,6 +233,10 @@ Acmd* synthesis_resample_and_mix_reverb(Acmd* acmd, s32 bufLen, s16 reverbIndex,
             acmd = synthesis_load_reverb_ring_buffer(acmd, item->lengthA + 0x840, 0U, item->lengthB, reverbIndex);
         }
 
+#if defined(TARGET_ARM)
+        aSMix(acmd++, 0x7fff, 0x840, 0x540, 0x300);
+        aMix(acmd++, 0x8000 + gSynthesisReverbs[reverbIndex].reverbGain, 0x840, 0x840, 0x300);
+#endif
 ////        aSMix(acmd++, 0x7fff, 0x840, 0x540, 0x300);
 //        aMix(acmd++, 0x8000 + gSynthesisReverbs[reverbIndex].reverbGain, 0x840, 0x840, 0x300);
     } else {
@@ -214,6 +255,10 @@ Acmd* synthesis_resample_and_mix_reverb(Acmd* acmd, s32 bufLen, s16 reverbIndex,
         aSetBuffer(acmd++, 0, 0x1A0 + startPad, 0x9C0, bufLen * 2);
         aResample(acmd++, gSynthesisReverbs[reverbIndex].resampleFlags, gSynthesisReverbs[reverbIndex].resampleRate,
                   VIRTUAL_TO_PHYSICAL2(gSynthesisReverbs[reverbIndex].resampleStateRight));
+#if defined(TARGET_ARM)
+        aSMix(acmd++, 0x7fff, 0x840, 0x540, 0x300);
+        aMix(acmd++, 0x8000 + gSynthesisReverbs[reverbIndex].reverbGain, 0x840, 0x840, 0x300);
+#endif
  ////       aSMix(acmd++, 0x7fff, 0x840, 0x540, 0x300);
  //       aMix(acmd++, 0x8000 + gSynthesisReverbs[reverbIndex].reverbGain, 0x840, 0x840, 0x300);
     }
@@ -280,7 +325,11 @@ Acmd* synthesis_do_one_audio_update(s16* aiBuf, s32 bufLen, Acmd* acmd, s32 upda
     aClearBuffer(acmd++, DMEM_ADDR_LEFT_CH, DEFAULT_LEN_2CH);
     i = 0;
     for (j = 0; j < gNumSynthesisReverbs; j++) {
+#if defined(TARGET_ARM)
+        gUseReverb = gSynthesisReverbs[j].useReverb;
+#else
         gUseReverb = 0;//gSynthesisReverbs[j].useReverb;
+#endif
         if (gUseReverb != 0) {
             acmd = synthesis_resample_and_mix_reverb(acmd, bufLen, j, updateIndex);
         }
@@ -751,6 +800,9 @@ Acmd* note_apply_headset_pan_effects(Acmd* acmd, struct NoteSubEu* noteSubEu, st
         aSaveBuffer(acmd++, 0x0200 + bufLen, VIRTUAL_TO_PHYSICAL2(note->synthesisBuffers->panSamplesBuffer), panShift);
     }
 
+#if defined(TARGET_ARM)
+    aSMix(acmd++, /*gain*/ 0x7FFF, /*in*/ 0x0200, /*out*/ dest, ALIGN(bufLen, 5));
+#endif
  ////   aSMix(acmd++, /*gain*/ 0x7FFF, /*in*/ 0x0200, /*out*/ dest, ALIGN(bufLen, 5));
 
     return acmd;
