@@ -1,231 +1,70 @@
-# Mario Kart 64 for the original Xbox
+# Mario Kart 64 for the AGSP console
 
-A native Xbox port of the [Mario Kart 64 decompilation](https://github.com/n64decomp/mk64),
-built on [jnmartin84's Dreamcast port](https://github.com/jnmartin84/mario-kart-64-dc).
-Direct3D 8 / NV2A rendering, DirectSound audio, XInput, memory-card saves.
-Runs at 30 fps on real hardware.
+A native ARM version of *Mario Kart 64* (N64, 1996) for the AGSP, an RK3036 retro console (two Cortex-A7 cores at 1.2 GHz, Mali-400 graphics, 32-bit ARM Linux). It is the game's own code compiled for the console, with its own drawing and sound. It is not an emulator.
 
-**This branch (`agsp-arm-port`) also has a native ARM Linux port**, for the AGSP retro console (RK3036: two Cortex-A7
-cores at 1.2 GHz, Mali-400): see [The ARM Linux port](#the-arm-linux-port).
+**Status:** being tested on the console. The AGSP Game Tool still has the older, slower build; this one replaces it when the tests are done.
 
-## This repository contains no game assets
+The console port is on the [`agsp-arm-port`](https://github.com/jjjwelch/Mario-Kart-64-X-AGSP/tree/agsp-arm-port) branch. The default branch is the project it was made from.
 
-**You have to supply your own Mario Kart 64 ROM.** Nothing ROM-derived is in
-this repo — no textures, no audio, no course data. The build extracts all of it
-from your own copy at build time.
+## You need your own ROM
 
-Please don't ask for a prebuilt ISO, and please don't post one. Build it
-yourself, or don't play it.
+The **US v1.0** release, `.z64`, MD5 `3a67d9986f54eb282924fca4cd5f6dff`. No game data is in this repository.
 
-## Requirements
+## What it does
 
-| | |
-|---|---|
-| **The ROM** | Mario Kart 64 (USA), **big-endian `.z64`**, named exactly `baserom.us.z64`, in the repo root. md5 `3a67d9986f54eb282924fca4cd5f6dff` |
-| **[RXDK](https://github.com/Team-Resurgent/RXDK-VS20XX)** | The Xbox toolchain, from either the VS Code or the Visual Studio extension. `setup.py` finds `Rxdk.Cli` where the extension staged it (`%ProgramData%\RXDK\tools` on Windows, `~/Library/Application Support/RXDK/tools` on macOS, `~/.local/share/rxdk/tools` on Linux) and honours `RXDK_STAGED_TOOLS` |
-| **Python 3** | Drives the asset pipeline. (Pillow is needed only by `tools/make_xbx.py`, the art tool that regenerates the committed dashboard-icon BMPs; the build itself does not import it) |
-| **git** | `setup.py` uses it to fetch `torch` on the first run |
-| **CMake** | Used once, to build `torch`. Optional: if none is on PATH, `setup.py` downloads Kitware's portable build into `tools/cmake-bin/` |
+* The whole game: Grand Prix, time trials, versus and battle, for one to four players
+* 1280x720 in 16:9, with more of the course to see at the sides
+* 60 pictures a second with one player (the original has 30), 30 in split screen
+* In split screen each player's lap, place and item sit in the middle of their own part of the wide picture
+* Cups, records, options and time trial ghosts are saved
+* Each course's own echo, as on the N64
 
-Nothing else. The six small native asset tools are compiled by `setup.py`
-with RXDK's own host-capable `clang`, so no MinGW, MSYS2 or `make` install is
-needed. `$CC`, or `cc`/`gcc`/`clang` on PATH, are used if you prefer them.
+## Getting it onto the console
 
-`torch` is a C++20 project, built by default with that same RXDK `clang`,
-downloading the `ninja` build tool into `tools/ninja/` to drive CMake. So a
-Windows machine with no Visual Studio at all still builds. Pass `--native-torch`
-to build it with a native toolchain instead: Visual Studio 2022 with the
-"Desktop development with C++" workload (the free Build Tools edition is enough)
-on Windows, Xcode command line tools on macOS, gcc or clang on Linux.
+The [AGSP Game Tool](https://github.com/jjjwelch/AGSPGameTool) (Windows) makes the finished game folder from your ROM. Copy it to `Games/Native/` on the SD card and start it from the Native Launcher.
 
-A `.n64` or `.v64` dump will **not** work. Those are byte-swapped, so every
-offset the extractors use lands in the wrong place. Convert to `.z64` first.
-The build checks the md5 and refuses to run on the wrong ROM rather than
-producing something subtly broken.
+## Controls
+
+| Game | Standard / PlayStation pad | The console's own joystick |
+| --- | --- | --- |
+| A: accelerate, select | A / Cross | A |
+| B: brake, reverse, back | X / Square | B |
+| Z: use the item | L2 or R2 | Menu (left bumper) |
+| R: hop, drift | R1 | Trigger (right bumper) |
+| L: music volume, Option | L1 | |
+| C buttons: camera, map | right stick, Y / Triangle, B / Circle | Select + stick |
+| Steer | left stick or D-pad | stick |
+
+Player 1 is the first pad that is plugged in or paired; the console's own joystick comes after those. Any button can be moved on the
+[AGSP Game Tool](https://github.com/jjjwelch/AGSPGameTool)'s Controls tab, which writes a `buttons.txt` next to the game. Hold **Home** (the PS button) for about a second to leave.
+
+## Settings
+
+`mk64.ini` next to the game: `renderheight` (720), `renderwidth`, `widescreen`, `fps60`, `audioahead`. They are explained in the [README that comes with the game](https://github.com/jjjwelch/Mario-Kart-64-X-AGSP/blob/agsp-arm-port/tools/arm/package/README.txt).
+
+## How it is put together
+
+Nothing of the N64's chips is imitated. The code is in [`Platform/arm`](https://github.com/jjjwelch/Mario-Kart-64-X-AGSP/tree/agsp-arm-port/Platform/arm):
+
+* `gfx_arm.c` turns the game's display lists into one compact description of the picture
+* `gpu_draw_arm.c` draws it with OpenGL ES 2 on the second processor core, with small shaders built at the start
+* `mk_audio.c` is the N64's sound mixer written for the ARM's NEON unit
+* `arm_*.c` is what the console ports share: pads, sound output, saves, settings, logs and the way back to RetroArch
+
+[`tools/arm/test`](https://github.com/jjjwelch/Mario-Kart-64-X-AGSP/tree/agsp-arm-port/tools/arm/test) runs the game on a PC under qemu, with made-up pads and pictures saved to files.
 
 ## Building
 
-Three steps:
-
 ```
-git clone https://github.com/Team-Resurgent/Mario-Kart-64-X
-cd Mario-Kart-64-X
-```
-
-Drop your ROM in the repo root as `baserom.us.z64`, then, **from a terminal**
-(Command Prompt, PowerShell or Git Bash — not IDLE):
-
-```
-python setup.py
+python3 tools/arm/data.py            # once: the game's data, from baserom.us.z64
+python3 tools/arm/build.py           # build/arm/mk64.arm
+python3 tools/arm/pack.py OUT.zip    # the folder for the console
 ```
 
-> Run it from IDLE and it will refuse. IDLE executes your code without a
-> console, so Windows opens a new console window for every one of the many
-> thousands of helper processes the build starts — windows flashing endlessly,
-> and a build that takes hours instead of minutes.
+The compiler is `pip install ziglang`; the static SDL2 all these ports use is built by [`build_sdl.sh`](https://github.com/jjjwelch/Diddy-Kong-Racing-X-AGSP/blob/agsp-arm-port/tools/arm/build_sdl.sh). `dc_data/`, `build/` and the zip hold data from your ROM: they are git-ignored, and not to be shared.
 
-That is the whole build. It ends with:
+## Where it comes from
 
-```
-out\Release\XISO\mk64x.iso
-```
+[Mario-Kart-64-X](https://github.com/Team-Resurgent/Mario-Kart-64-X) by Team Resurgent, made from [jnmartin84's Dreamcast port](https://github.com/jnmartin84/mario-kart-64-dc) of the [Mario Kart 64 decompilation](https://github.com/n64decomp/mk64).
 
-Copy that to your Xbox however you normally do.
-
-**The first run takes a while.** Before it can touch the ROM, `setup.py` fetches
-and builds `torch` (the asset extractor) and compiles six small native tools.
-That is a one-off; later runs skip it.
-
-torch is fetched by `setup.py` rather than carried as a git submodule. A
-submodule would still leave you running CMake and patching torch's link line by
-hand, while adding `--recursive`, a network dependency at clone time, and a
-failure mode that breaks GUI git clients. It is pinned to a known-good commit,
-fetched explicitly because that commit is not on torch's default branch, and
-its `wininet` link fix is applied for you.
-
-### setup.py options
-
-```
-python setup.py                # full build
-python setup.py --check        # list what is missing, change nothing
-python setup.py --force        # re-run every step, even satisfied ones
-python setup.py --skip-build   # generate assets, stop before RXDK
-python setup.py --config Debug # Debug instead of Release
-python setup.py --native-torch # build torch with the native toolchain, not RXDK clang
-```
-
-Re-running is cheap and safe. Steps that can be skipped declare their outputs
-and are skipped when those exist; steps that derive from compiled objects
-always re-run, because a stale output from those is silently wrong rather than
-missing.
-
-`--check` reporting "13 of 24 steps still to run" on a fully built tree is
-normal — those thirteen are the always-run ones.
-
-## Working in Visual Studio
-
-**Run `python setup.py` at least once first.** It produces everything the
-project compiles that is not in the repo: the 180 torch-generated sources,
-the `.incbin` payloads, the assembly wrappers under `Platform/xbox/gen*`, and
-the `dc_data` runtime set. None of that exists on a fresh clone, and Visual
-Studio does not know how to make it.
-
-After that, open `mk64x.sln` (RXDK for Visual Studio 2022 or 2026 with the
-Xbox platform installed). Build, Deploy and F5 go through the same RXDK
-engine `setup.py` uses, so a code change is an ordinary edit → Build → run
-loop. Re-run `setup.py` only when something upstream of the C code changes:
-the ROM, the asset yamls, or the tools that generate the wrappers.
-
-Same convention as RXDK-Samples: **`mk64x.vcxproj` is the authoritative
-project file**, and the committed `rxdk.project.json` is derived from it. The
-json is what `setup.py` and the VS Code extension read, on every platform,
-so after adding a source or changing a property in Visual Studio, regenerate
-it and commit both:
-
-```
-python tools/gen_manifest.py           # regenerate rxdk.project.json from the .vcxproj
-python tools/gen_manifest.py --check   # exit 1 if the committed json is stale
-```
-
-It runs the RXDK Xbox platform's `RxdkGenerateManifest` MSBuild target once
-per configuration and merges the pair, exactly as the samples' generator
-does, so it needs Windows with Visual Studio and the Xbox platform installed.
-Everyone else just uses the committed json. Visual Studio itself builds from
-`out/rxdk.manifest.json`, which it derives from the `.vcxproj` on every build;
-it never writes `rxdk.project.json`.
-
-## What the build actually does
-
-Roughly: build the native helpers → run torch → extract assets from the ROM →
-apply several ROM-truth fixups → generate the C wrappers RXDK can compile →
-build → dump the runtime data set out of the resulting objects → build again.
-
-The order is load-bearing in a few places that are not obvious, and each of
-those is commented in `setup.py` where it matters. The two worth knowing about
-if you go poking:
-
-- The RXDK build runs **twice**. `gen_segblobs` and `gen_dcdata` read the
-  compiled objects, so they need a first pass; the second pass packs what they
-  produced into the ISO.
-- Several steps deliberately **overwrite** what `gen_dcdata` wrote. It builds
-  the sound segments by concatenating `.incbin` targets, which drops the
-  headers `sequences.s` and `instrument_sets.s` carry, and it sources
-  `common_data.bin` from an array the game byteswaps at boot. Left alone, the
-  first breaks audio at boot and the second renders the shells as transparent
-  rainbow noise.
-
-## Debugging
-
-Two compile-time switches in `Platform/xbox/xbox_debug.h`, both off:
-
-- `MK64X_DEBUG_TOOLS` — WHITE button dumps a one-shot geometry census, texture
-  and palette state, and a voice census to xbWatson. Also enables the
-  NaN/matrix/ceremony diagnostics. **Only ever one-shot:** the xbdm channel
-  blocks once its buffer fills, so anything printing per-frame stalls the game.
-- `MK64X_CEREMONY_JUMP` — BOTH TRIGGERS + BACK jumps straight to the award
-  ceremony from anywhere. Deliberately a separate switch, so you can reach the
-  ceremony without turning the dumps on.
-
-With both off, a clean run prints nothing. Messages that only appear when
-something is actually wrong (bucket overflow, allocation failure, save errors)
-are always compiled in and are throttled.
-
-To decode a crash address from an xbWatson `Exception:` line:
-
-```
-python tools/symbolize.py 0x000DA8A9
-```
-
-Addresses are build-specific — pass `--pdb <path>` for a PDB other than the
-current build's.
-
-## Before you publish a fork
-
-```
-python tools/audit_repo_clean.py
-```
-
-It lists what a fresh clone would commit and fails if any of it is ROM-derived:
-verbatim ROM bytes in either byte order, raw asset payloads, build output, and
-ROM data hiding as C hex literals. Exit code 1 means don't push.
-
-## Saves
-
-Race records and time-trial ghosts save to a memory card or the HDD through a
-single dashboard save container. The N64's EEPROM and Controller Pak are both
-backed by files inside it.
-
-If a ghost refuses to save with `RACE DATA CANNOT BE SAVED FOR GHOST`, that is
-the original game: MK64 voids the recording if you take a hit from a course
-hazard, pause mid-run, or exceed the replay buffer.
-
-## Credits
-
-- [n64decomp/mk64](https://github.com/n64decomp/mk64) — the decompilation
-- [jnmartin84](https://github.com/jnmartin84) — the Dreamcast port this is
-  based on. Its build guide is preserved here as `README.dreamcast.md`
-- [HarbourMasters/torch](https://github.com/HarbourMasters/torch) — asset extraction
-- [RXDK](https://github.com/Team-Resurgent/RXDK-VS20XX) — the Xbox toolchain
-
-Mario Kart 64 is Nintendo's. This project ships none of it.
-
-## The ARM Linux port
-
-`Platform/arm` and `tools/arm`. Nothing of the N64's chips is imitated: the game's display lists become one compact
-picture description on the game's own thread (`gfx_arm.c`), a second thread draws it with OpenGL ES 2 (`gpu_draw_arm.c`),
-grouped by material and front to back, with shaders cut down to what each material needs and built at the start; the
-sound is the game's own sequence player with its mixer in NEON (`mk_audio.c`). 1280x720 in 16:9 with more of the course
-to see at the sides, 60 pictures a second with one player, 30 in split screen, up to four pads, cups, records and time
-trial ghosts saved in `save/`. `Platform/arm/arm_*.c` is what the ports for this console share: pads, sound output,
-settings, saves, logs, the way back to RetroArch.
-
-```
-pip install ziglang                      # the compiler: nothing else is needed for the program itself
-tools/arm/build_sdl.sh                   # once: a static SDL2 (KMSDRM), in /root/arm/sdl
-python3 tools/arm/data.py                # once: dc_data/ and the generated sources, from baserom.us.z64
-python3 tools/arm/build.py               # build/arm/mk64.arm
-python3 tools/arm/pack.py OUT.zip        # the folder for the console
-```
-
-`dc_data/`, `build/` and the zip hold data from your ROM: they are git-ignored, and not to be shared. Settings are
-explained in `tools/arm/package/README.txt`; `tools/arm/test` runs the program on a PC under qemu (`run.sh`, `course.sh`).
+The original README, about the Xbox version, is kept as [README.xbox.md](README.xbox.md), and the Dreamcast one as [README.dreamcast.md](README.dreamcast.md).
