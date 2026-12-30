@@ -2,7 +2,7 @@
 
 A native ARM version of *Mario Kart 64* (N64, 1996) for the AGSP, an RK3036 retro console (two Cortex-A7 cores at 1.2 GHz, Mali-400 graphics, 32-bit ARM Linux). It is the game's own code compiled for the console, with its own drawing and sound. It is not an emulator.
 
-**Status:** being tested on the console. The AGSP Game Tool still has the older, slower build; this one replaces it when the tests are done.
+**Status:** being tested on the console. It goes into the AGSP Game Tool when the tests are done; the tool has no Mario Kart 64 until then.
 
 The console port is on the [`agsp-arm-port`](https://github.com/jjjwelch/Mario-Kart-64-X-AGSP/tree/agsp-arm-port) branch. The default branch is the project it was made from.
 
