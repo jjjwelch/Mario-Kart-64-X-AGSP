@@ -674,6 +674,15 @@ static int sPane;                       /* what is drawn now belongs to a player
 
 typedef struct Place { float ax, bx, ay, by; } Place;   /* clip space of the game's viewport to the screen's: x * ax + w * bx */
 
+/* What a wide screen shows more than the N64's, both sides together, as an angle of 65536 to the circle (and a little over, for things have a width): the game
+ * leaves out what is outside its own picture. One above the other the players' parts are twice as wide. */
+unsigned gfx_more_view(void)
+{
+    extern s32 gActiveScreenMode;
+
+    return !sWide ? 0 : gActiveScreenMode == 1 /* (one above the other) */ ? 0x2200 : 0xB00;
+}
+
 static void screen_map(int mode, float *xs, float *xo, float *ys)
 {
     *ys = (float)sH / SCREEN_H240;

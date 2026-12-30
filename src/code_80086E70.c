@@ -1301,10 +1301,16 @@ s32 func_8008A0B4(s32 objectIndex, Player* player, Camera* camera, u16 arg3) {
     return var_t0;
 }
 
+#if defined(TARGET_ARM)
+extern unsigned gfx_more_view(void); /* Platform/arm/gfx_arm.c: what a wide screen shows more, both sides */
+#endif
 uint8_t is_object_visible_on_camera(s32 objectIndex, Camera* camera, u16 angle) {
     u16 temp_t2;
     s32 var_t0;
 
+#if defined(TARGET_ARM)
+    angle += gfx_more_view();
+#endif
     var_t0 = 0;
     temp_t2 = (get_angle_between_xy(camera->pos[0], gObjectList[objectIndex].pos[0], camera->pos[2],
                                     gObjectList[objectIndex].pos[2]) +

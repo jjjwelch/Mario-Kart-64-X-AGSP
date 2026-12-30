@@ -976,6 +976,13 @@ f32 is_within_render_distance(Vec3f cameraPos, Vec3f objectPos, u16 orientationY
 //    UNUSED s32 pad2[3];
     u16 extended_fov = ((u16) fov * 0xB6);
 
+#if defined(TARGET_ARM)
+    extern unsigned gfx_more_view(void); /* Platform/arm/gfx_arm.c */
+    extern s32 gActiveScreenMode;
+    if (gActiveScreenMode == 1) {
+        extended_fov += gfx_more_view() / 2;
+    }
+#endif
     distanceX = objectPos[0] - cameraPos[0];
     distanceX = distanceX * distanceX;
     if (maxDistance < distanceX) {

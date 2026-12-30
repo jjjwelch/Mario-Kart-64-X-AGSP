@@ -2,6 +2,7 @@
  *   SB_COURSE=n     that course (0-19), at picture SB_AT (default 30); SB_PLAYERS, SB_MODE (0 Grand Prix, 1 time trials, 2 versus, 3 battle), SB_CC (0-3: 50, 100,
  *                   150, extra), SB_CHAR=abcd (a digit for each player), SB_LAYOUT=1 (two players: side by side)
  *   SB_DEMO=1       the computer drives for the players, as in the title screen's demonstrations
+ *   SB_DRIVE=mask   the computer drives for these players in an ordinary race
  *   SB_STATE=n      that state of the game instead (5: the award ceremony, 9: the credits) */
 #include <stdio.h>
 #include <stdlib.h>
@@ -9,6 +10,8 @@
 #include <ultra64.h>
 #include <defines.h>
 #include <main.h>
+#include <common_structs.h>
+extern s32 gLapCountByPlayerId[]; extern s32 gGPCurrentRaceRankByPlayerId[]; extern s32 gGamestate;
 extern int gTestSwaps;
 extern void arm_frame_done(void);
 extern void mk_audio_fill(int frames);
@@ -50,6 +53,15 @@ void T_frame_done(void) {
         for (i = 0; i < 8; i++) gCharacterIdByGPOverallRank[i] = i;
         func_8000F124();
         gGamestateNext = env("SB_STATE", 4);
+    }
+    if (getenv("SB_DRIVE") && gGamestate == 4) {
+        int i, m = env("SB_DRIVE", 0);
+        for (i = 0; i < 4; i++) if (m >> i & 1 && (gPlayers[i].type & PLAYER_HUMAN) && !(gPlayers[i].type & PLAYER_START_SEQUENCE)) gPlayers[i].type |= PLAYER_CPU;
+    }
+    if (getenv("SB_SAY")) {
+        extern s32 gMenuSelection; extern s16 gCurrentCourseId; static int g = -1, m, c, l; int l1 = gLapCountByPlayerId[0];
+        if (g != gGamestate || m != gMenuSelection || c != gCurrentCourseId || l != l1) printf("SAY picture %d: state %d menu %d course %d lap %d rank %d\n", gTestSwaps, g = gGamestate, m = gMenuSelection, c = gCurrentCourseId, l = l1, gGPCurrentRaceRankByPlayerId[0]);
+        fflush(stdout);
     }
     arm_frame_done();
     pcm();
