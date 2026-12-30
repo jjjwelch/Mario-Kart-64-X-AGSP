@@ -58,6 +58,7 @@ void T_frame_done(void) {
         int i, m = env("SB_DRIVE", 0);
         for (i = 0; i < 4; i++) if (m >> i & 1 && (gPlayers[i].type & PLAYER_HUMAN) && !(gPlayers[i].type & PLAYER_START_SEQUENCE)) gPlayers[i].type |= PLAYER_CPU;
     }
+    { extern void use_thunder_item(Player*); if (getenv("SB_THUNDER") && gTestSwaps == env("SB_THUNDER", 0)) use_thunder_item(&gPlayers[env("SB_WHO", 0)]); }     /* lightning at that picture */
     if (getenv("SB_SAY")) {
         extern s32 gMenuSelection; extern s16 gCurrentCourseId; static int g = -1, m, c, l; int l1 = gLapCountByPlayerId[0];
         if (g != gGamestate || m != gMenuSelection || c != gCurrentCourseId || l != l1) printf("SAY picture %d: state %d menu %d course %d lap %d rank %d\n", gTestSwaps, g = gGamestate, m = gMenuSelection, c = gCurrentCourseId, l = l1, gGPCurrentRaceRankByPlayerId[0]);

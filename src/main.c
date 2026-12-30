@@ -2060,6 +2060,24 @@ void game_init_clear_framebuffer(void) {
     clear_framebuffer(0);
 }
 extern int force_30fps;
+#if defined(TARGET_ARM)
+/* the pause, the results: their letters and boxes move a step a picture, and were made for 30 of them a second */
+static int race_menu_shown(void) {
+    static const u8 kinds[] = { 0xAA, 0xAB, 0xAC, 0xB0, 0xB9, 0xBA };
+    unsigned i;
+
+    if (gIsGamePaused != 0) {
+        return 1;
+    }
+    for (i = 0; i < sizeof(kinds); i++) {
+        if (find_menu_items(kinds[i]) != NULL) {
+            return 1;
+        }
+    }
+    return 0;
+}
+#endif
+
 void race_logic_loop(void) {
     s16 i;
     u16 rotY;
@@ -2115,7 +2133,7 @@ void race_logic_loop(void) {
                     extern int arm_cfg_int(const char *key, int def);
                     sixty = arm_cfg_int("fps60", 1) != 0;
                 }
-                force_30fps = !(sixty && gPlayerCountSelection1 == 1);
+                force_30fps = !(sixty && gPlayerCountSelection1 == 1) || race_menu_shown();
                 gTickSpeed = (sNumVBlanks < 1) ? (force_30fps ? 2 : 1) : ((sNumVBlanks > 4) ? 4 : sNumVBlanks);
             }
 #else

@@ -5350,6 +5350,10 @@ void func_8009E2F0(s32 arg0) {
     // The raw-PVR backend renders this flash by tinting the SKYBOX vertices (see
     // apply_skybox_lightning_flash in skybox_and_splitscreen.c) so only the visible sky flashes,
     // occluded by the course — no full-screen overlay box.
+#if defined(TARGET_ARM)
+    extern s16 gRun30hz; /* (src/main.c: at 60 pictures a second the flash keeps its pace) */
+    if (gRun30hz)
+#endif
     D_8018E840[arg0]++;
     if ((u32) D_8018E840[arg0] >= 0x26U) {
         for (someIndex = 0; someIndex < 4; someIndex++) {
