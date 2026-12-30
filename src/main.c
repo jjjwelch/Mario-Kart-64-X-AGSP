@@ -272,6 +272,9 @@ void game_loop_one_iteration(void) {
     gfx_start_frame();
 #endif
 
+#if defined(TARGET_ARM)
+    if (gRun30hz) /* (its fades, engines and voices count the original's 30 pictures a second) */
+#endif
     func_800CB2C4();
 
 #if MK64X_CEREMONY_JUMP

@@ -237,7 +237,14 @@ void func_800CBC24(void) {
         D_800EA4A4 = test;
     }
     thing = (OSMesg) ((uint32_t)(D_800EA3A0[0] & 0xFF) | ((uint32_t)(D_800EA3A4[0] & 0xFF) << 8));
+#if defined(TARGET_ARM)
+    /* The game and its sound share a thread here, so what the game asks for is done at once. The original's queue holds four pictures' worth and is
+     * emptied by one with each piece of sound: at 60 pictures a second it filled up, now and then a picture's commands were lost, and with them the
+     * end of an effect that then went on for good (the item window's). */
+    func_800CBCB0((uint32_t) thing);
+#else
     AosSendMesg(D_800EA3AC, thing, 0);
+#endif
     D_800EA3A4[0] = D_800EA3A0[0];
 }
 

@@ -11,6 +11,9 @@
 #include <defines.h>
 #include <main.h>
 #include <common_structs.h>
+#include "audio/internal.h"
+#include "audio/data.h"
+#include "audio/external.h"
 extern s32 gLapCountByPlayerId[]; extern s32 gGPCurrentRaceRankByPlayerId[]; extern s32 gGamestate;
 extern int gTestSwaps;
 extern void arm_frame_done(void);
@@ -25,6 +28,12 @@ static void pcm(void) {
     static FILE* f; static s16 b[4000]; int n = force_30fps ? 894 : 447;
     if (!getenv("SB_PCM")) return;
     if (!f) f = fopen(getenv("SB_PCM"), "wb");
+    /* SB_GULP=frames: as the console's device does it, that much at a time (1125: 42 ms) with 90 ms kept ahead */
+    if (getenv("SB_GULP")) {
+        static int due; const int g = env("SB_GULP", 1125); int m;
+        for (due += n; due >= g; due -= g) { m = mk_audio_take(b, g); fwrite(b, 4, m, f); }
+        mk_audio_fill(2412 + n); return;
+    }
     /* SB_LAG=k: every 50th picture takes k times as long, by the sound */
     { static int at; int k = ++at % 50 == 0 ? env("SB_LAG", 1) : 1, m; for (; k > 0; k--) { mk_audio_fill(n); m = mk_audio_take(b, n); fwrite(b, 4, m, f); } }
     fflush(f);
@@ -38,6 +47,21 @@ extern u16 gDemoMode;
 extern s8 gDemoUseController, gGhostPlayerInit;
 extern s8 gCharacterIdByGPOverallRank[];
 extern void func_8000F124(void);
+extern struct SequencePlayer gSequencePlayers[];
+/* effects that sound though the game has forgotten them: nothing would ever stop these */
+static void orphans(void) {
+    static int since[16], told[16]; int c, b, i;
+    for (c = 0; c < 16; c++) {
+        struct SequenceChannel* ch = gSequencePlayers[2].channels[c]; int owned = 0;
+        for (b = 0; b < SOUND_BANK_COUNT; b++) for (i = 0; i < 20; i++) if (sSoundBanks[b][i].soundStatus >= 2 && sSoundBanks[b][i].unk2C == c) owned = 1;
+        /* ... or that are not the one the game has there: the last one's end, or this one's beginning, was lost */
+        { static int wrong[16]; int id = -1;
+          for (b = 0; b < SOUND_BANK_COUNT; b++) for (i = 0; i < 20; i++) if (sSoundBanks[b][i].soundStatus >= 3 && sSoundBanks[b][i].unk2C == c) id = sSoundBanks[b][i].soundBits & 255;
+          if (id >= 0 && ch->enabled && id != (u8) ch->soundScriptIO[4]) { if (++wrong[c] == 30) { printf("WRONG at picture %d: channel %d plays %02x, the game has %02x there\n", gTestSwaps, c, (u8) ch->soundScriptIO[4], id); fflush(stdout); } } else wrong[c] = 0; }
+        if (owned || !ch->enabled || !ch->layers[0] || !ch->layers[0]->enabled || ch->layers[0]->finished) { since[c] = 0; told[c] = 0; continue; }
+        if (++since[c] >= 300 && !told[c]) { told[c] = 1; printf("ORPHAN at picture %d: channel %d, sound %02x\n", gTestSwaps, c, (u8) ch->soundScriptIO[4]); fflush(stdout); }
+    }
+}
 void T_frame_done(void) {
     static int gone;
     if (!gone && (getenv("SB_COURSE") || getenv("SB_STATE")) && gTestSwaps >= env("SB_AT", 30)) {
@@ -59,11 +83,14 @@ void T_frame_done(void) {
         for (i = 0; i < 4; i++) if (m >> i & 1 && (gPlayers[i].type & PLAYER_HUMAN) && !(gPlayers[i].type & PLAYER_START_SEQUENCE)) gPlayers[i].type |= PLAYER_CPU;
     }
     { extern void use_thunder_item(Player*); if (getenv("SB_THUNDER") && gTestSwaps == env("SB_THUNDER", 0)) use_thunder_item(&gPlayers[env("SB_WHO", 0)]); }     /* lightning at that picture */
+    { extern void consume_item(s32), func_8007ABFC(s32, s32); int i, k = env("SB_ITEMS", 0);     /* every so many pictures an item box for each player */
+      if (k && gGamestate == 4 && gTestSwaps > 900) for (i = 0; i < gPlayerCountSelection1; i++) { if (gTestSwaps % k == k - 2) consume_item(i); if (gTestSwaps % k == 0) func_8007ABFC(i, 0); } }
     if (getenv("SB_SAY")) {
         extern s32 gMenuSelection; extern s16 gCurrentCourseId; static int g = -1, m, c, l; int l1 = gLapCountByPlayerId[0];
         if (g != gGamestate || m != gMenuSelection || c != gCurrentCourseId || l != l1) printf("SAY picture %d: state %d menu %d course %d lap %d rank %d\n", gTestSwaps, g = gGamestate, m = gMenuSelection, c = gCurrentCourseId, l = l1, gGPCurrentRaceRankByPlayerId[0]);
         fflush(stdout);
     }
+    orphans();
     arm_frame_done();
     pcm();
 }
