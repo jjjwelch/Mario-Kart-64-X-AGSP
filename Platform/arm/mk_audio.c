@@ -270,6 +270,32 @@ void mk_audio_fill(int frames)
     }
 }
 
+/* The original starts the whole sound system again, with its own number of voices and its own echo, when a race
+ * or a menu begins: the players stop, what still sounds fades in a third of a second, everything is loaded anew.
+ * (Without this the effects' script could miss how many are playing, and look sounds up in the wrong tables.) */
+void mk_audio_reset(int preset)
+{
+    static int16_t piece[(480 + 16) * 2] __attribute__((aligned(16)));
+    extern u8 gAudioResetPresetIdToLoad;
+    int k;
+
+    gAudioResetPresetIdToLoad = (u8)preset;
+    gAudioResetStatus = 5;
+    for (k = 0; k < 64 && gAudioResetStatus != 0; k++)
+    {
+        const int n = gAudioBufferParameters.samplesPerFrameTarget;
+        const uint32_t head = sHead;
+        int i;
+
+        if (gAudioResetStatus < 3 || n > 480) { audio_shut_down_and_reset_step(); continue; }
+        create_next_audio_buffer(piece, (u32)n);
+        if (gAudioResetStatus < 3 || !sLive || (int)(head + (uint32_t)n - sTail) > RING) continue;
+        for (i = 0; i < n; i++) memcpy(&sRing[((head + (uint32_t)i) & (RING - 1)) * 2], &piece[i * 2], 4);
+        __sync_synchronize();
+        sHead = head + (uint32_t)n;
+    }
+}
+
 int mk_audio_waiting(void) { return (int)(sHead - sTail); }
 
 int mk_audio_take(int16_t *out, int frames)

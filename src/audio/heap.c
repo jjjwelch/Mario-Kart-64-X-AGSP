@@ -583,7 +583,7 @@ s32 audio_shut_down_and_reset_step(void) {
                 gAudioResetFadeOutFramesLeft--;
                 decrease_reverb_gain();
             } else {
-                for (i = 0; i < NUMAIBUFFERS; i++) {
+                for (i = 0; i < NUMAIBUFFERS && gAiBuffers[i] != NULL; i++) { /* (the ports have none) */
                     for (j = 0; j < (s32) (AIBUFFER_LEN / sizeof(s16)); j++) {
                         gAiBuffers[i][j] = 0;
                     }

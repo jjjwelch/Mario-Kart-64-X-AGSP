@@ -17,6 +17,7 @@ for s in B.sources() + B.HOST + B.PLATFORM:
     b = s.replace("/", "__") + ".o"; o = os.path.join(D, "obj", b); red = []
     if s in B.PLATFORM: red = list(sdl)
     if s == "src/main.c": red = ["--redefine-sym", "arm_frame_done=T_frame_done"]
+    if s.endswith("arm_sys.c"): red += ["--redefine-sym", "arm_audio_init=T_audio_init"]
     if red: n = os.path.join(W, b); subprocess.check_call(["arm-linux-gnueabihf-objcopy"] + red + [o, n]); o = n
     objs.append(o)
 r = subprocess.run(B.ZIG + ["-o", out] + objs + [os.path.join(SDL, "libSDL2.a"), "-Wl,--image-base=0x20000000", "-L" + os.path.join(D, "stub"), "-Wl,--no-as-needed", "-l:libmali.so.1", "-lm", "-lpthread", "-ldl", "-lrt"], capture_output=True, text=True)

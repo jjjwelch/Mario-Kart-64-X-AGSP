@@ -890,6 +890,9 @@ void func_800C2A2C(u32 cmd) {
             // this is *probably* why the music doesn't reset for battle mode
             // but that's just a guess
 //            audio_reset_session_eu((void*)(u32)seqId);
+#if defined(TARGET_ARM)
+            { extern void mk_audio_reset(int preset); mk_audio_reset(seqId); }
+#endif
             D_800EA1F4[0] = seqId;
             func_800CBBE8(0x46020000, subArgs);
             func_800C5C40();

@@ -11,6 +11,21 @@
 #include <main.h>
 extern int gTestSwaps;
 extern void arm_frame_done(void);
+extern void mk_audio_fill(int frames);
+extern int mk_audio_take(s16* out, int frames);
+extern int arm_audio_init(void);
+extern int force_30fps;
+static int env(const char* n, int def) { const char* p = getenv(n); return p ? (int) strtol(p, 0, 0) : def; }
+/* SB_PCM=file: no device; the sound that belongs to each picture goes there (26800 Hz, stereo, 16 bits) */
+int T_audio_init(void) { return getenv("SB_PCM") ? 0 : arm_audio_init(); }
+static void pcm(void) {
+    static FILE* f; static s16 b[4000]; int n = force_30fps ? 894 : 447;
+    if (!getenv("SB_PCM")) return;
+    if (!f) f = fopen(getenv("SB_PCM"), "wb");
+    /* SB_LAG=k: every 50th picture takes k times as long, by the sound */
+    { static int at; int k = ++at % 50 == 0 ? env("SB_LAG", 1) : 1, m; for (; k > 0; k--) { mk_audio_fill(n); m = mk_audio_take(b, n); fwrite(b, 4, m, f); } }
+    fflush(f);
+}
 extern s8 gCupSelection, gCourseIndexInCup, gPlayerCount;
 extern s8 gCharacterSelections[4];
 extern s8 gCupSelectionByCourseId[], gPerCupIndexByCourseId[];
@@ -20,7 +35,6 @@ extern u16 gDemoMode;
 extern s8 gDemoUseController, gGhostPlayerInit;
 extern s8 gCharacterIdByGPOverallRank[];
 extern void func_8000F124(void);
-static int env(const char* n, int def) { const char* p = getenv(n); return p ? (int) strtol(p, 0, 0) : def; }
 void T_frame_done(void) {
     static int gone;
     if (!gone && (getenv("SB_COURSE") || getenv("SB_STATE")) && gTestSwaps >= env("SB_AT", 30)) {
@@ -38,4 +52,5 @@ void T_frame_done(void) {
         gGamestateNext = env("SB_STATE", 4);
     }
     arm_frame_done();
+    pcm();
 }
