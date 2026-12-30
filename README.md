@@ -65,6 +65,6 @@ The compiler is `pip install ziglang`; the static SDL2 all these ports use is bu
 
 ## Where it comes from
 
-[Mario-Kart-64-X](https://github.com/Team-Resurgent/Mario-Kart-64-X) by Team Resurgent, made from [jnmartin84's Dreamcast port](https://github.com/jnmartin84/mario-kart-64-dc) of the [Mario Kart 64 decompilation](https://github.com/n64decomp/mk64).
+[Mario-Kart-64-X](https://github.com/Team-Resurgent/Mario-Kart-64-X) by Team Resurgent, made from jnmartin84's Dreamcast port of the [Mario Kart 64 decompilation](https://github.com/n64decomp/mk64).
 
 The original README, about the Xbox version, is kept as [README.xbox.md](README.xbox.md), and the Dreamcast one as [README.dreamcast.md](README.dreamcast.md).
