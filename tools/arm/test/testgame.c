@@ -55,9 +55,9 @@ static void orphans(void) {
         struct SequenceChannel* ch = gSequencePlayers[2].channels[c]; int owned = 0;
         for (b = 0; b < SOUND_BANK_COUNT; b++) for (i = 0; i < 20; i++) if (sSoundBanks[b][i].soundStatus >= 2 && sSoundBanks[b][i].unk2C == c) owned = 1;
         /* ... or that are not the one the game has there: the last one's end, or this one's beginning, was lost */
-        { static int wrong[16]; int id = -1;
-          for (b = 0; b < SOUND_BANK_COUNT; b++) for (i = 0; i < 20; i++) if (sSoundBanks[b][i].soundStatus >= 3 && sSoundBanks[b][i].unk2C == c) id = sSoundBanks[b][i].soundBits & 255;
-          if (id >= 0 && ch->enabled && id != (u8) ch->soundScriptIO[4]) { if (++wrong[c] == 30) { printf("WRONG at picture %d: channel %d plays %02x, the game has %02x there\n", gTestSwaps, c, (u8) ch->soundScriptIO[4], id); fflush(stdout); } } else wrong[c] = 0; }
+        { static int wrong[16]; int id = -1; u32 bits = 0;
+          for (b = 0; b < SOUND_BANK_COUNT; b++) for (i = 0; i < 20; i++) if (sSoundBanks[b][i].soundStatus >= 3 && sSoundBanks[b][i].unk2C == c) id = (bits = sSoundBanks[b][i].soundBits) & 255;
+          if (id >= 0 && ch->enabled && id != (u8) ch->soundScriptIO[4]) { if (++wrong[c] == 30) { printf("WRONG at picture %d: channel %d plays %02x, the game has %08x there\n", gTestSwaps, c, (u8) ch->soundScriptIO[4], bits); fflush(stdout); } } else { if (wrong[c] >= 30) printf("... until picture %d\n", gTestSwaps); wrong[c] = 0; } }
         if (owned || !ch->enabled || !ch->layers[0] || !ch->layers[0]->enabled || ch->layers[0]->finished) { since[c] = 0; told[c] = 0; continue; }
         if (++since[c] >= 300 && !told[c]) { told[c] = 1; printf("ORPHAN at picture %d: channel %d, sound %02x\n", gTestSwaps, c, (u8) ch->soundScriptIO[4]); fflush(stdout); }
     }

@@ -55,6 +55,10 @@ char port_eu_unused_string7[] = "Undefined Port Command %d\n";
 extern volatile s32 gPresetId;
 extern volatile s32 gPresetSent;
 
+#if defined(TARGET_ARM)
+static s32 sJustLoaded = 0; /* a sequence was loaded, and no piece of sound made since */
+#endif
+
 void create_next_audio_buffer(s16* samples, u32 num_samples) {
 //    static s32 gMaxAbiCmdCnt = 128;   
     s32 abiCmdCount = 0;
@@ -102,6 +106,9 @@ void create_next_audio_buffer(s16* samples, u32 num_samples) {
 
     gAudioCmd = gAudioCmdBuffers[gAudioTaskIndex]; 
     gAudioCmd = synthesis_execute((Acmd*) gAudioCmd, &abiCmdCount, samples, num_samples);
+#if defined(TARGET_ARM)
+    sJustLoaded = 0;
+#endif
 
     gAudioRandom = osGetCount() * (gAudioRandom + gAudioFrameCount);
 }
@@ -241,6 +248,14 @@ void func_800CBC24(void) {
     /* The game and its sound share a thread here, so what the game asks for is done at once. The original's queue holds four pictures' worth and is
      * emptied by one with each piece of sound: at 60 pictures a second it filled up, now and then a picture's commands were lost, and with them the
      * end of an effect that then went on for good (the item window's). */
+    if (sJustLoaded && test < 200) {
+        return; /* a player that was given its sequence has no channels before its first step: what follows waits for that */
+    }
+    for (temp_t6 = D_800EA3A4[0]; temp_t6 != D_800EA3A0[0]; temp_t6 = (temp_t6 + 1) & 0xFF) {
+        if (sAudioCmd[temp_t6].u.s.op == 0x82 || sAudioCmd[temp_t6].u.s.op == 0x88) {
+            sJustLoaded = 1;
+        }
+    }
     func_800CBCB0((uint32_t) thing);
 #else
     AosSendMesg(D_800EA3AC, thing, 0);
