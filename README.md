@@ -5,6 +5,9 @@ built on [jnmartin84's Dreamcast port](https://github.com/jnmartin84/mario-kart-
 Direct3D 8 / NV2A rendering, DirectSound audio, XInput, memory-card saves.
 Runs at 30 fps on real hardware.
 
+**This branch (`agsp-arm-port`) also has a native ARM Linux port**, for the AGSP retro console (RK3036: two Cortex-A7
+cores at 1.2 GHz, Mali-400): see [The ARM Linux port](#the-arm-linux-port).
+
 ## This repository contains no game assets
 
 **You have to supply your own Mario Kart 64 ROM.** Nothing ROM-derived is in
@@ -205,3 +208,24 @@ hazard, pause mid-run, or exceed the replay buffer.
 - [RXDK](https://github.com/Team-Resurgent/RXDK-VS20XX) — the Xbox toolchain
 
 Mario Kart 64 is Nintendo's. This project ships none of it.
+
+## The ARM Linux port
+
+`Platform/arm` and `tools/arm`. Nothing of the N64's chips is imitated: the game's display lists become one compact
+picture description on the game's own thread (`gfx_arm.c`), a second thread draws it with OpenGL ES 2 (`gpu_draw_arm.c`),
+grouped by material and front to back, with shaders cut down to what each material needs and built at the start; the
+sound is the game's own sequence player with its mixer in NEON (`mk_audio.c`). 1280x720 in 16:9 with more of the course
+to see at the sides, 60 pictures a second with one player, 30 in split screen, up to four pads, cups, records and time
+trial ghosts saved in `save/`. `Platform/arm/arm_*.c` is what the ports for this console share: pads, sound output,
+settings, saves, logs, the way back to RetroArch.
+
+```
+pip install ziglang                      # the compiler: nothing else is needed for the program itself
+tools/arm/build_sdl.sh                   # once: a static SDL2 (KMSDRM), in /root/arm/sdl
+python3 tools/arm/data.py                # once: dc_data/ and the generated sources, from baserom.us.z64
+python3 tools/arm/build.py               # build/arm/mk64.arm
+python3 tools/arm/pack.py OUT.zip        # the folder for the console
+```
+
+`dc_data/`, `build/` and the zip hold data from your ROM: they are git-ignored, and not to be shared. Settings are
+explained in `tools/arm/package/README.txt`; `tools/arm/test` runs the program on a PC under qemu (`run.sh`, `course.sh`).
