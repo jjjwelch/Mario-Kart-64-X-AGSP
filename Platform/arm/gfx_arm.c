@@ -670,6 +670,7 @@ static int sTexOn;
  * and whatever goes from one side to the other drawn out to the edges */
 enum { BOX, WIDE };
 static int sWide;                       /* the screen is wide, and used so */
+static int sPane;                       /* what is drawn now belongs to a player on the left (-1), on the right (1): "PAN" 2, 3, 4 */
 
 typedef struct Place { float ax, bx, ay, by; } Place;   /* clip space of the game's viewport to the screen's: x * ax + w * bx */
 
@@ -677,7 +678,7 @@ static void screen_map(int mode, float *xs, float *xo, float *ys)
 {
     *ys = (float)sH / SCREEN_H240;
     if (mode == WIDE) { *xs = (float)sW / SCREEN_W320; *xo = 0.0f; }
-    else { *xs = sScale; *xo = sLeft; }
+    else { *xs = sScale; *xo = sLeft + (float)sPane * sLeft * 0.5f; }       /* (to the middle of the player's own wide part) */
 }
 
 /* N64 pixels to the screen's clip space: x * ax + bx, y * ay + by */
@@ -1674,7 +1675,11 @@ static void run_list(uint32_t list, int depth)
             case (u8)G_RDPSETOTHERMODE:
                 if (sModeH != (w0 & 0xFFFFFF) || sModeL != w1) { sModeH = w0 & 0xFFFFFF; sModeL = w1; sDirty = 1; }
                 break;
-            case 0x42: if (w0 == 0x424C4E44 && w1 == 0x50414E31) depth_wipe(); break;   /* "PAN1": see depth_wipe */
+            case 0x42:
+                if (w0 != 0x424C4E44) break;
+                if (w1 == 0x50414E31) depth_wipe();                             /* "PAN1": see depth_wipe */
+                else if (w1 >= 0x50414E32 && w1 <= 0x50414E34 && sWide) { sPane = (int)w1 - 0x50414E33; sDirty = 1; }
+                break;
             case (u8)G_ENDDL: return;
             default: break;
         }
@@ -1707,6 +1712,7 @@ void gfx_run(Gfx *list)
     sWide = sScreenWide && sWideOn;
     sWorld = gGamestate >= 4;           /* a race, the award ceremony, the credits (include/defines.h) */
     sBackdrop = 0;
+    sPane = 0;
     memcpy(sScis, whole, sizeof(whole));
     memcpy(sVpClip, whole, sizeof(whole));
     sBig.asked = 0;

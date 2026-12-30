@@ -999,34 +999,57 @@ void func_8005902C(void) {
     }
 }
 
+#if defined(TARGET_ARM)
+/* on a wide screen: what follows belongs to the left or the right player's part of it (Platform/arm/gfx_arm.c) */
+static void hud_of(s32 playerId) {
+    s32 side = (gScreenModeSelection == SCREEN_MODE_1P || gScreenModeSelection == SCREEN_MODE_2P_SPLITSCREEN_HORIZONTAL || playerId < 0) ? 0 : (playerId & 1) ? 1 : -1;
+    gDisplayListHead->words.w0 = 0x424C4E44;
+    gDisplayListHead->words.w1 = 0x50414E33 + side;
+    gDisplayListHead++;
+}
+#else
+#define hud_of(playerId)
+#endif
+
 void func_800590D4(void) {
     if (D_8018D2A4 != 0) {
         if (gModeSelection != BATTLE) {
             switch (gPlayerCountSelection1) {
                 case 1:
                     if (gModeSelection != TIME_TRIALS) {
+                        hud_of(PLAYER_ONE);
                         func_8004E800(PLAYER_ONE);
                         break;
                     }
                     break;
                 case 2:
+                    hud_of(PLAYER_ONE);
                     func_8004E800(PLAYER_ONE);
+                    hud_of(PLAYER_TWO);
                     func_8004E800(PLAYER_TWO);
                     break;
                 case 3:
+                    hud_of(PLAYER_ONE);
                     func_8004E998(PLAYER_ONE);
+                    hud_of(PLAYER_TWO);
                     func_8004E998(PLAYER_TWO);
+                    hud_of(PLAYER_THREE);
                     func_8004E998(PLAYER_THREE);
                     break;
                 case 4:
+                    hud_of(PLAYER_ONE);
                     func_8004E998(PLAYER_ONE);
+                    hud_of(PLAYER_TWO);
                     func_8004E998(PLAYER_TWO);
+                    hud_of(PLAYER_THREE);
                     func_8004E998(PLAYER_THREE);
+                    hud_of(PLAYER_FOUR);
                     func_8004E998(PLAYER_FOUR);
                     break;
             }
         }
     }
+    hud_of(-1);
 }
 
 void func_800591B4(void) {
@@ -1101,11 +1124,13 @@ void render_hud_2p_horizontal_player_two(void) {
 }
 
 void draw_simplified_hud(s32 playerId) {
+    hud_of(playerId);
     if ((gModeSelection != BATTLE) && (D_80165800[playerId] == 0) && (gIsHUDVisible != 0)) {
         render_hud_timer(playerId);
         draw_simplified_lap_count(playerId);
     }
     draw_item_window(playerId);
+    hud_of(-1);
 }
 
 void func_800594F0(void) {
@@ -1127,6 +1152,7 @@ void render_hud_2p_vertical_player_two(void) {
 }
 
 void render_hud_lap_3p_4p(s32 playerId) {
+    hud_of(playerId);
     if (gModeSelection != BATTLE) {
         if (D_801657F8 && gIsHUDVisible) {
             draw_hud_2d_texture_32x8(playerHUD[playerId].lapX, playerHUD[playerId].lapY, (u8*) common_texture_hud_lap);
@@ -1142,6 +1168,7 @@ void render_hud_lap_3p_4p(s32 playerId) {
         }
     }
     func_8004E6C4(playerId);
+    hud_of(-1);
 }
 
 void func_800596A8(void) {
