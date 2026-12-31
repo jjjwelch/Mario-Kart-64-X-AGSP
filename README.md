@@ -59,6 +59,7 @@ Nothing of the N64's chips is imitated. The code is in [`Platform/arm`](https://
 python3 tools/arm/data.py            # once: the game's data, from baserom.us.z64
 python3 tools/arm/build.py           # build/arm/mk64.arm
 python3 tools/arm/pack.py OUT.zip    # the folder for the console
+python3 tools/arm/make_recipe.py ROM OUT    # for the Game Tool: the same without the ROM's data, and where that is in the ROM
 ```
 
 The compiler is `pip install ziglang`; the static SDL2 all these ports use is built by [`build_sdl.sh`](https://github.com/jjjwelch/Diddy-Kong-Racing-X-AGSP/blob/agsp-arm-port/tools/arm/build_sdl.sh). `dc_data/`, `build/` and the zip hold data from your ROM: they are git-ignored, and not to be shared.

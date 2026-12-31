@@ -476,7 +476,7 @@ extern char *fnpre;
 void decompress_textures(UNUSED u32* arg0) {
     char *courseName = get_course_name(gCurrentCourseId);
     sprintf(texfn, "%s/dc_data/%s_tex.bin", fnpre, courseName);
-#if defined(TARGET_XBOX)
+#if defined(TARGET_XBOX) && !defined(TARGET_ARM)
     printf("COURSE tex: %s\n", courseName);
 #endif
     FILE *file = fopen(texfn, "rb");
@@ -502,7 +502,9 @@ void decompress_textures(UNUSED u32* arg0) {
     fclose(file);
 
     set_segment_base_addr(0x5, (void*)SEG5_BUF);
+#if !defined(TARGET_ARM)
     printf("loaded course textures\n");
+#endif
 }
 
 void mio0decode_noinval(const unsigned char *in, unsigned char *out);
@@ -558,7 +560,7 @@ u8* load_course(s32 courseId) {
     char *courseName = get_course_name(gCurrentCourseId);
     // open course data
     sprintf(texfn, "%s/dc_data/%s_data.bin", fnpre, courseName);
-#if defined(TARGET_XBOX)
+#if defined(TARGET_XBOX) && !defined(TARGET_ARM)
     printf("COURSE data: %s\n", courseName);
 #endif
     //printf("opening %s\n", texfn);
@@ -592,7 +594,7 @@ u8* load_course(s32 courseId) {
 
     // get the verts and the packed
     sprintf(texfn, "%s/dc_data/%s_geography.bin", fnpre, courseName);
-#if defined(TARGET_XBOX)
+#if defined(TARGET_XBOX) && !defined(TARGET_ARM)
     printf("COURSE geo: %s\n", courseName);
 #endif
     file = fopen(texfn, "rb");

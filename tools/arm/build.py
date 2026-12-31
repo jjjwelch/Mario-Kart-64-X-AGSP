@@ -119,6 +119,9 @@ def build(jobs, sdl, check=False, only=None, extra=(), out=OUT):
     if r.returncode:
         print("\n".join(r.stderr.splitlines()[:40]))
         return None
+    # the one with the symbols is for reading crash reports (tools/arm/test/where.sh); the console gets the same program without them
+    os.replace(exe, exe + ".sym")
+    subprocess.run([os.environ.get("STRIP", "arm-linux-gnueabihf-strip"), "-s", "-o", exe, exe + ".sym"], check=True)
     print("linked %s, %d bytes" % (exe, os.path.getsize(exe)))
     return objs
 
