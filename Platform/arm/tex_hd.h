@@ -3,8 +3,9 @@
 #define TEX_HD_H
 #include <stdint.h>
 /* What an emulator's texture packs call a texture by: a sum of its texels as they lie in the N64's memory (width x height of them, `stride` bytes from row
- * to row), and for one of colour numbers (*pal) one of the palette as far as it uses it. `four`: a palette of 16. */
-uint32_t tex_crc(const uint8_t *s, int siz, int w, int h, int stride, int turned);
+ * to row), and for one of colour numbers (*pal) one of the palette as far as it uses it.
+ * lead (0-3): so many bytes past a multiple of 4 is where it starts on the N64. */
+uint32_t tex_crc(const uint8_t *s, int lead, int siz, int w, int h, int stride, int turned);
 uint32_t tex_crc_palette(const uint8_t *s, int siz, int w, int h, int stride, const uint8_t *tlut);
 
 /* ---- the finer pictures themselves (tools/arm/hdpack.py makes their file). The file lies in the memory as it is: mapped, and read through once by a

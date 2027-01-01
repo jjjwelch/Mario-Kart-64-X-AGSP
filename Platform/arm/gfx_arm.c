@@ -50,6 +50,8 @@ typedef struct Tex {
     uint32_t stride;                    /* bytes from one row to the next */
     uint16_t w, h;
     uint16_t mw, mh;                    /* of that the texels there are: the rest is never seen */
+    uint32_t size;                      /* a finer picture's bytes */
+    uint8_t lead;                       /* (tex_crc) */
     uint8_t fmt, siz, swapped, opaque, fine;            /* fine: the chip has a finer picture of it, and only of the texels there are */
     uint8_t stale, repeat;              /* the game wrote something there; it repeats */
     uint32_t sum, palSum, checked;      /* what the texels and the palette added up to; the picture that was last looked at */
@@ -342,7 +344,7 @@ static void *to_pot(void *data, int *w, int *h, int bytes)
 typedef struct Tile { uint8_t fmt, siz, pal, cs, ct, ms, mt, ss, st; uint16_t line, tmem, uls, ult, lrs, lrt; } Tile;
 static Tile sTile[8];
 static uint32_t sTimg, sTimgSiz, sTimgW, sTlut[16];
-static struct { uint32_t addr, stride, bytes; uint16_t tmem; uint8_t swapped; } sLoad[8];
+static struct { uint32_t addr, stride, bytes; uint16_t tmem; uint8_t swapped, lead; } sLoad[8];
 static unsigned sLoadAt;
 
 /* what a tile is drawn as */
@@ -396,13 +398,36 @@ static int sHd, sTexLog;                /* how many finer pictures there are (te
  * pieces, one below the other, and the pictures are of those; the racers' lower half starts with the upper's last row. */
 static int piece(const Tex *x, const uint8_t *t, int cols, int rows, HdPic *p)
 {
-    const uint32_t crc = tex_crc(t, x->siz, cols, rows, (int)x->stride, 0);
+    const uint32_t crc = tex_crc(t, (int)(x->lead + (uint32_t)t - x->addr) & 3, x->siz, cols, rows, (int)x->stride, 0);
     const uint32_t pal = x->fmt == G_IM_FMT_CI ? tex_crc_palette(t, x->siz, cols, rows, (int)x->stride, (const uint8_t *)x->tlut) : 0;
     const int there = hd_find(crc, pal, x->fmt, x->siz, p);
 
     if (sTexLog) arm_log("tex: %08X %d %d %dx%d %08X stride %d%s%s\n", crc, x->fmt, x->siz, cols, rows, pal, (int)x->stride, x->swapped ? " swapped" : "", there ? " there" : "");
     if (sTexLog == 2 && !there) { int i; char b[80]; for (i = 0; i < (int)x->stride * rows && i < 4096; i++) { sprintf(b + i % 32 * 2, "%02x", t[i]); if (i % 32 == 31) arm_log("raw %s\n", b); } }
     return there;
+}
+
+/* The finer pictures are many times as large: once they come to a lot, those that nothing has used for a while go. (Between two pictures.) */
+#define FINE_MOST (40u << 20)
+static uint32_t sFineMost;              /* (for the log) */
+
+static void tex_trim(void)
+{
+    uint32_t all = 0, age;
+    int i;
+
+    for (i = 0; i < sTexN; i++) all += sTex[i].size;
+    if (all > sFineMost + (4u << 20)) arm_log("hd: %u MB of finer pictures at once\n", (sFineMost = all) >> 20);
+    for (age = 900; all > FINE_MOST && age >= 30; age /= 3)
+        for (i = sTexN - 1; i >= 0; i--)
+            if (sTex[i].size && sPic - sTex[i].used > age)
+            {
+                all -= sTex[i].size;
+                tex_let_go(sTex[i].gpu);
+                sTex[i] = sTex[--sTexN];
+                sTexGen++;
+            }
+    tex_rehash();
 }
 
 static int finer(Tex *x)
@@ -434,12 +459,14 @@ static int finer(Tex *x)
         if (!hd_join(p, n, racer ? p[0].h / 32 : 0, &q)) return 0;
         upload(x->gpu, q.w, q.h, q.format, q.type, (void *)q.data);
         if (sUpLast) sUpLast->levels = q.levels;
+        x->size = q.bytes;
     }
     else
     {
         q = p[0];
         upload(x->gpu, q.w, q.h, q.format, q.type, (void *)q.data);
         if (sUpLast) { sUpLast->levels = q.levels; sUpLast->keep = 1; }
+        x->size = q.bytes;
     }
     return x->fine = 1;
 }
@@ -456,6 +483,7 @@ static int tex_make(Tex *x)
     x->gpu = d ? tex_number() : 0;
     if (x->gpu == 0) { free(d); return 0; }
     x->fine = 0;
+    x->size = 0;
     if ((sHd || sTexLog) && finer(x)) { free(d); gGfxMade++; return 1; }
     x->iu = 1.0f / (float)x->w;
     x->iv = 1.0f / (float)x->h;
@@ -493,6 +521,7 @@ static int tile_look(int number, Look *l)
             k.addr = sLoad[n].addr + in;
             k.stride = sLoad[n].stride ? sLoad[n].stride : t->line * (t->siz == G_IM_SIZ_32b ? 16u : 8u);
             k.swapped = sLoad[n].swapped;
+            k.lead = sLoad[n].lead;
             break;
         }
     }
@@ -1602,6 +1631,7 @@ static void load(uint32_t w0, uint32_t w1, int block)
         sLoad[n].stride = 0;
         sLoad[n].bytes = ((w1 >> 12 & 0xFFF) + 1) << sTimgSiz >> 1;
         sLoad[n].swapped = (w1 & 0xFFF) == 0;
+        sLoad[n].lead = 0;
     }
     else
     {
@@ -1611,6 +1641,7 @@ static void load(uint32_t w0, uint32_t w1, int block)
         sLoad[n].addr = at + r * sLoad[n].stride + (s << sTimgSiz >> 1);
         sLoad[n].bytes = 0;
         sLoad[n].swapped = 0;
+        sLoad[n].lead = (sLoad[n].addr - at) & 3;
     }
     sDirty = 1;
 }
@@ -1767,6 +1798,7 @@ void gfx_run(Gfx *list)
     sF = gpu_frame_get();
     sPic++;
     tex_gone();
+    if (sHd && (sPic & 15) == 0) tex_trim();
     sF->bg[0] = sF->bg[1] = sF->bg[2] = 0.0f;
     memset(&sPh, 0, sizeof(sPh));
     sAreas = 0;

@@ -18,17 +18,18 @@
  * memory undoes; the ports leave that out, so what lies here is the plain picture, and the sum is of the other. */
 static inline uint32_t word_at(const uint8_t *first, uint32_t off, uint32_t turn)
 {
-    /* (from the texture's start, which lies at a multiple of 8 there; rows can be of an odd number of bytes) */
+    /* (from the texture's start, which lies at a multiple of 8 there; a part of it may not, and rows can be of an odd number of bytes) */
     if ((off & 3) == 0) { uint32_t v; memcpy(&v, first + (off ^ turn), 4); return __builtin_bswap32(v); }
     return (uint32_t)first[off ^ 3 ^ turn] | (uint32_t)first[(off + 1) ^ 3 ^ turn] << 8 | (uint32_t)first[(off + 2) ^ 3 ^ turn] << 16 | (uint32_t)first[(off + 3) ^ 3 ^ turn] << 24;
 }
 
-uint32_t tex_crc(const uint8_t *s, int siz, int w, int h, int stride, int turned)
+uint32_t tex_crc(const uint8_t *s, int lead, int siz, int w, int h, int stride, int turned)
 {
     const int line = (w << siz) >> 1;
-    uint32_t crc = 0, e = 0, row = 0;
+    uint32_t crc = 0, e = 0, row = (uint32_t)lead;
     int x, y;
 
+    s -= lead;
     for (y = h - 1; y >= 0; y--, row += (uint32_t)stride)
     {
         const uint32_t turn = turned && ((h - 1 - y) & 1) ? siz == 3 ? 8 : 4 : 0;
