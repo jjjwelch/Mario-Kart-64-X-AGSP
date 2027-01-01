@@ -18,7 +18,7 @@ PROJECT = json.load(open(os.path.join(ROOT, "rxdk.project.json")))["configuratio
 # what the console's own files take the place of
 GONE = re.compile(r"^(Platform/xbox/(gfx_nv2a\.cpp|gfx_xbox\.c|kos_xbox\.c|stubs_xbox\.c|xbox_savegame\.c|gen/aica_sample_table\.c|gen_asm/data_karts_.*)"
                   r"|src/gfx/gfx_(cc|retro_dc)\.c|src/audio/aica_synth\.c)$")
-PLATFORM = ["Platform/arm/" + f for f in ("gpu_draw_arm.c", "arm_sys.c", "arm_window.c", "arm_pads.c", "arm_audio.c", "arm_save.c", "gl_shim.c", "drm_shim.c")]
+PLATFORM = ["Platform/arm/" + f for f in ("gpu_draw_arm.c", "tex_hd.c", "arm_sys.c", "arm_window.c", "arm_pads.c", "arm_audio.c", "arm_save.c", "gl_shim.c", "drm_shim.c")]
 HOST = ["Platform/arm/" + f for f in ("gfx_arm.c", "mk_host.c", "mk_audio.c")]      # (with the game's headers)
 CFLAGS = ["-O2", "-g1", "-ffp-contract=off", "-fno-strict-aliasing", "-fwrapv", "-fsigned-char", "-fno-common", "-mfloat-abi=hard", "-mfpu=neon-vfpv4",
           "-ffunction-sections", "-fdata-sections", "-fno-math-errno", "-fno-stack-protector", "-w",
